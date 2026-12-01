@@ -39,6 +39,7 @@ func NewFactory(opts FactoryOpts, registry ctlreg.Registry, logger ctllog.Logger
 
 func (f Factory) New(url string) Image {
 	platformSelection := f.opts.GlobalPlatformSelection
+	keepTag := false
 
 	if overrideConf, found := f.shouldOverride(url); found {
 		// Allow using same url but with additional selection (tag/platform)
@@ -48,6 +49,8 @@ func (f Factory) New(url string) Image {
 		if overrideConf.PlatformSelection != nil {
 			platformSelection = overrideConf.PlatformSelection
 		}
+
+		keepTag = overrideConf.KeepTag
 
 		if overrideConf.Preresolved {
 			// Do not support platform selection against explicitly configured image
@@ -96,6 +99,8 @@ func (f Factory) New(url string) Image {
 	var resolvedImg Image
 	if digestedImage := MaybeNewDigestedImage(url); digestedImage != nil {
 		resolvedImg = digestedImage
+	} else if keepTag {
+		resolvedImg = NewResolvedImageKeepingTag(url, f.registry)
 	} else {
 		resolvedImg = NewResolvedImage(url, f.registry)
 	}
