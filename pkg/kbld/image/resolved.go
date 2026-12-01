@@ -15,10 +15,17 @@ import (
 type ResolvedImage struct {
 	url      string
 	registry ctlreg.Registry
+	keepTag  bool
 }
 
 func NewResolvedImage(url string, registry ctlreg.Registry) ResolvedImage {
-	return ResolvedImage{url, registry}
+	return ResolvedImage{url: url, registry: registry}
+}
+
+// NewResolvedImageKeepingTag returns an image resolver that preserves tags.
+func NewResolvedImageKeepingTag(
+	url string, registry ctlreg.Registry) ResolvedImage {
+	return ResolvedImage{url: url, registry: registry, keepTag: true}
 }
 
 func (i ResolvedImage) URL() (string, []ctlconf.Origin, error) {
@@ -44,7 +51,15 @@ func (i ResolvedImage) URL() (string, []ctlconf.Origin, error) {
 		return "", nil, fmt.Errorf("Expected digest resolution to be consistent over two separate requests")
 	}
 
-	url, origins, err := NewDigestedImageFromParts(tag.Repository.String(), imgDescriptor.Digest.String()).URL()
+	imageURL := tag.Repository.String()
+	digestedImage := NewDigestedImageFromParts(
+		imageURL, imgDescriptor.Digest.String())
+	if i.keepTag {
+		digestedImage = NewDigestedImageFromPartsKeepingTag(
+			imageURL+":"+tag.TagStr(), imgDescriptor.Digest.String())
+	}
+
+	url, origins, err := digestedImage.URL()
 	if err != nil {
 		return "", nil, err
 	}

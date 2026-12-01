@@ -69,6 +69,7 @@ type ImageOverride struct {
 	ImageRef
 	NewImage          string                     `json:"newImage"`
 	Preresolved       bool                       `json:"preresolved,omitempty"`
+	KeepTag           bool                       `json:"keepTag,omitempty"`
 	TagSelection      *versions.VersionSelection `json:"tagSelection,omitempty"`
 	PlatformSelection *PlatformSelection         `json:"platformSelection,omitempty"`
 	ImageOrigins      []Origin                   `json:"origins,omitempty"`
@@ -285,7 +286,7 @@ func (d ImageOverride) Validate() error {
 	if err != nil {
 		return err
 	}
-	if len(d.NewImage) == 0 {
+	if d.NewImage == "" && !d.KeepTag {
 		return fmt.Errorf("Expected NewImage to be non-empty")
 	}
 	return nil
