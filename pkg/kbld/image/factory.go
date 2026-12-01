@@ -22,9 +22,10 @@ type Image interface {
 }
 
 type Factory struct {
-	opts     FactoryOpts
-	registry ctlreg.Registry
-	logger   ctllog.Logger
+	opts       FactoryOpts
+	registry   ctlreg.Registry
+	logger     ctllog.Logger
+	buildCache *buildCache
 }
 
 type FactoryOpts struct {
@@ -34,7 +35,10 @@ type FactoryOpts struct {
 }
 
 func NewFactory(opts FactoryOpts, registry ctlreg.Registry, logger ctllog.Logger) Factory {
-	return Factory{opts, registry, logger}
+	return Factory{
+		opts: opts, registry: registry, logger: logger,
+		buildCache: newBuildCache(),
+	}
 }
 
 func (f Factory) New(url string) Image {
@@ -86,6 +90,9 @@ func (f Factory) New(url string) Image {
 		}
 
 		var builtImg Image = NewBuiltImage(url, srcConf, imgDstConf, builders)
+		builtImg = cachedBuildImage{
+			key: url, image: builtImg, cache: f.buildCache,
+		}
 
 		if imgDstConf != nil {
 			builtImg = NewTaggedImage(builtImg, *imgDstConf, f.registry)
