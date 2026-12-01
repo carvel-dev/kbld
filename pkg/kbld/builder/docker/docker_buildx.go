@@ -5,6 +5,7 @@ package docker
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -77,7 +78,60 @@ var (
 	// not worried too much with hard coding sha256 for forseeable future
 	dockerBuildxPushDigest = regexp.MustCompile("pushing manifest for .*@sha256:([0-9a-z]+) ")
 	dockerBuildxPushErr    = "does not currently support exporting manifest lists"
+
+	emptyMetadataLen    = 0
+	digestSubmatchLen   = 2
+	digestSubmatchIndex = 1
 )
+
+func buildxPushedDigest(metadataPath, buildOutput string) string {
+	if digest := buildxMetadataDigest(metadataPath); digest != "" {
+		return digest
+	}
+
+	// Docker drivers may not write the pushed digest in this format, but keep
+	// the legacy output parsing as a fallback for older buildx versions.
+	digestMatches := dockerBuildxPushDigest.FindStringSubmatch(buildOutput)
+	if len(digestMatches) == digestSubmatchLen {
+		return "sha256:" + digestMatches[digestSubmatchIndex]
+	}
+	return ""
+}
+
+func buildxSupportsMetadataFile() bool {
+	cmd := exec.Command("docker", "buildx", "build", "--help")
+	output, err := cmd.CombinedOutput()
+	return err == nil && bytes.Contains(output, []byte("--metadata-file"))
+}
+
+func buildxMetadataDigest(metadataPath string) string {
+	if metadataPath == "" {
+		return ""
+	}
+
+	metadataBytes, err := os.ReadFile(metadataPath)
+	if err != nil || len(metadataBytes) == emptyMetadataLen {
+		return ""
+	}
+
+	var metadata buildxMetadata
+	if err := json.Unmarshal(metadataBytes, &metadata); err != nil {
+		return ""
+	}
+	if metadata.Digest != "" {
+		return metadata.Digest
+	}
+	return metadata.Descriptor.Digest
+}
+
+type buildxImageDescriptor struct {
+	Digest string `json:"digest"`
+}
+
+type buildxMetadata struct {
+	Digest     string                `json:"containerimage.digest"`
+	Descriptor buildxImageDescriptor `json:"containerimage.descriptor"`
+}
 
 type Buildx struct {
 	docker Docker
@@ -109,6 +163,19 @@ func (d Buildx) BuildAndOptionallyPush(
 	prefixedLogger.Write([]byte(fmt.Sprintf("starting build (using Docker buildx): %s -> %s\n", directory, tagRef)))
 	defer prefixedLogger.Write([]byte("finished build (using Docker buildx)\n"))
 
+	var metadataPath string
+	if imgDst != nil {
+		metadataFile, err := os.CreateTemp("", "kbld-buildx-metadata-")
+		if err != nil {
+			return "", fmt.Errorf("Creating buildx metadata file: %s", err)
+		}
+		metadataPath = metadataFile.Name()
+		if err := metadataFile.Close(); err != nil {
+			return "", fmt.Errorf("Closing buildx metadata file: %s", err)
+		}
+		defer os.Remove(metadataPath)
+	}
+
 	var stdoutBuf, stderrBuf bytes.Buffer
 	{
 		cmdArgs := []string{"buildx", "build", "--progress=plain"}
@@ -129,6 +196,9 @@ func (d Buildx) BuildAndOptionallyPush(
 		}
 		if opts.RawOptions != nil {
 			cmdArgs = append(cmdArgs, *opts.RawOptions...)
+		}
+		if metadataPath != "" && buildxSupportsMetadataFile() {
+			cmdArgs = append(cmdArgs, "--metadata-file", metadataPath)
 		}
 
 		cmdArgs = append(cmdArgs, "--tag", tagRef, ".")
@@ -156,13 +226,12 @@ func (d Buildx) BuildAndOptionallyPush(
 	}
 
 	if imgDst != nil {
-		// Digest is only printed when push option was selected
-		digestMatches := dockerBuildxPushDigest.FindStringSubmatch(stderrBuf.String())
-		if len(digestMatches) != 2 {
+		digest := buildxPushedDigest(metadataPath, stderrBuf.String())
+		if digest == "" {
 			return "", fmt.Errorf("Expected to find image digest in build output but did not")
 		}
 
-		digestRefStr := imgDst.NewImage + "@sha256:" + digestMatches[1]
+		digestRefStr := imgDst.NewImage + "@" + digest
 
 		digestRef, err := regname.NewDigest(digestRefStr, regname.WeakValidation)
 		if err != nil {
