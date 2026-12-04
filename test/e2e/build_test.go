@@ -101,7 +101,6 @@ destinations:
   newImage: docker.io/*username*/kbld-e2e-tests-build
 # 'unused' will not be pushed
 - image: unused
-  path: invalid-dir
 ---
 apiVersion: kbld.k14s.io/v1alpha1
 kind: ImageOverrides

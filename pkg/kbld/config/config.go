@@ -149,7 +149,7 @@ func NewConfigFromResource(res ctlres.Resource) (Config, error) {
 
 	var config Config
 
-	err = yaml.Unmarshal(bs, &config)
+	err = yaml.UnmarshalStrict(bs, &config)
 	if err != nil {
 		return Config{}, fmt.Errorf("Unmarshaling %s: %s", res.Description(), err)
 	}
