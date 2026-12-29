@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"strings"
@@ -42,6 +43,13 @@ type ResourceImpl struct {
 
 var _ Resource = &ResourceImpl{}
 
+// UseNumber keeps numbers as they are written, because the default float64
+// cannot hold integers above 2^53 without changing them.
+func UseNumber(decoder *json.Decoder) *json.Decoder {
+	decoder.UseNumber()
+	return decoder
+}
+
 func NewResourceUnstructured(un unstructured.Unstructured, gvr schema.GroupVersionResource) *ResourceImpl {
 	return &ResourceImpl{un: un, gvr: gvr}
 }
@@ -49,7 +57,7 @@ func NewResourceUnstructured(un unstructured.Unstructured, gvr schema.GroupVersi
 func NewResourceFromBytes(data []byte) (*ResourceImpl, error) {
 	var content map[string]interface{}
 
-	err := yaml.Unmarshal(data, &content)
+	err := yaml.Unmarshal(data, &content, UseNumber)
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +84,7 @@ func NewResourcesFromBytes(data []byte) ([]Resource, error) {
 	var rs []Resource
 	var content map[string]interface{}
 
-	err := yaml.Unmarshal(data, &content)
+	err := yaml.Unmarshal(data, &content, UseNumber)
 	if err != nil {
 		return nil, err
 	}

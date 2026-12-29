@@ -311,3 +311,62 @@ path:
 		}
 	}
 }
+
+func TestImageRefsKeepLargeIntegers(t *testing.T) {
+	const key = "config"
+
+	rules := []ctlconf.SearchRule{{
+		KeyMatcher: &ctlconf.SearchRuleKeyMatcher{Name: "image"},
+	}}
+	jsonStrategy := ctlconf.SearchRuleUpdateStrategy{
+		JSON: &ctlconf.SearchRuleUpdateStrategyJSON{SearchRules: rules},
+	}
+	yamlStrategy := ctlconf.SearchRuleUpdateStrategy{
+		YAML: &ctlconf.SearchRuleUpdateStrategyYAML{SearchRules: rules},
+	}
+
+	exs := []struct {
+		Name     string
+		Strategy ctlconf.SearchRuleUpdateStrategy
+		Input    string
+		Output   string
+	}{
+		{
+			Name:     "json",
+			Strategy: jsonStrategy,
+			Input:    `{"id":1234567890123456789,"image":"nginx"}`,
+			Output:   `{"id":1234567890123456789,"image":"found:nginx"}`,
+		},
+		{
+			Name:     "json with trailing data is left alone",
+			Strategy: jsonStrategy,
+			Input:    `{"image":"nginx"} {"image":"nginx"}`,
+			Output:   `{"image":"nginx"} {"image":"nginx"}`,
+		},
+		{
+			Name:     "yaml",
+			Strategy: yamlStrategy,
+			Input:    "id: 1234567890123456789\nimage: nginx\n",
+			Output:   "---\nid: 1234567890123456789\nimage: found:nginx\n",
+		},
+	}
+
+	for _, ex := range exs {
+		t.Run(ex.Name, func(t *testing.T) {
+			strategy := ex.Strategy
+			res := map[string]any{key: ex.Input}
+
+			ctlser.NewImageRefs(res, []ctlconf.SearchRule{{
+				KeyMatcher:     &ctlconf.SearchRuleKeyMatcher{Name: "config"},
+				UpdateStrategy: &strategy,
+			}}).Visit(func(val string) (string, bool) {
+				return "found:" + val, true
+			})
+
+			if res[key] != ex.Output {
+				t.Fatalf("Expected >>>%s<<< to match >>>%s<<<",
+					res[key], ex.Output)
+			}
+		})
+	}
+}

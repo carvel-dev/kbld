@@ -109,7 +109,14 @@ func (v ImageRefsVisitorFunc) extractValueAsJSON(val interface{},
 
 	var decodedVal interface{}
 
-	err := json.Unmarshal([]byte(valStr), &decodedVal)
+	// Decoder accepts trailing data, so check the entire value first
+	if !json.Valid([]byte(valStr)) {
+		return val, false
+	}
+
+	decoder := ctlres.UseNumber(json.NewDecoder(strings.NewReader(valStr)))
+
+	err := decoder.Decode(&decodedVal)
 	if err != nil {
 		return val, false
 	}
@@ -143,7 +150,7 @@ func (v ImageRefsVisitorFunc) extractValueAsYAML(val interface{},
 	for _, doc := range docs {
 		var decodedVal interface{}
 
-		err := yaml.Unmarshal(doc, &decodedVal)
+		err := yaml.Unmarshal(doc, &decodedVal, ctlres.UseNumber)
 		if err != nil {
 			return val, false
 		}
