@@ -4,6 +4,7 @@
 package config
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -160,9 +161,8 @@ func NewConfigFromResource(res ctlres.Resource) (Config, error) {
 	}
 
 	for i, imageDst := range config.Destinations {
-		if len(imageDst.NewImage) == 0 {
-			imageDst.NewImage = imageDst.Image
-		}
+		imageDst.NewImage = cmp.Or(
+			imageDst.NewImage, imageDst.Image, imageDst.ImageRepo)
 		config.Destinations[i] = imageDst
 	}
 
